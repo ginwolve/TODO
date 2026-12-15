@@ -53,7 +53,7 @@
   </header>
 
   <div class="toolbar">
-    <input id="search" class="search" type="search" placeholder="Search tasks…" aria-label="Search tasks">
+    <input id="search" class="search" type="search" placeholder="Search tasks… (/ to focus)" aria-label="Search tasks" autocomplete="off">
     <label class="muted" for="days">Last</label>
     <input id="days" class="days-input" type="number" min="1" max="365" value="30">
     <span class="muted">days</span>
@@ -61,12 +61,12 @@
   </div>
 
   <section class="section">
-    <div class="section-head"><h2>Today priorities</h2><span class="hint" id="today-count"></span></div>
+    <div class="section-head"><h2>Today</h2><span class="hint" id="today-count"></span></div>
     <div class="panel" id="today-list"></div>
   </section>
 
   <section class="section">
-    <div class="section-head"><h2>Task overview</h2><span class="hint">Active = in progress · Remaining = not started</span></div>
+    <div class="section-head"><h2>Task overview</h2><span class="hint" id="stats-hint">Active = in progress · Remaining = not started</span></div>
     <div class="panel table-wrap">
       <table class="stats-table">
         <thead><tr><th>Period</th><th>Active</th><th>Completed</th><th>Remaining</th><th>Total</th></tr></thead>
@@ -77,6 +77,7 @@
 
   <section class="section">
     <div class="section-head"><h2>All not done</h2><span class="hint" id="all-open-count"></span></div>
+    <div class="muted" style="margin:-4px 0 10px;font-size:12px">Includes open tasks from daily notes and Inbox.</div>
     <div class="panel" id="all-open"></div>
   </section>
 
