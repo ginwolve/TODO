@@ -63,10 +63,10 @@ Use one task per Markdown checkbox line. Keep the date in the filename exactly a
 
 - Today: today's tasks, sorted by open status first, then P1 → P2 → P3.
 - All Not Done: all Remaining and Active tasks from daily notes and `INBOX.md`.
-- This Week: open tasks from Monday through Sunday.
+- This Week: open tasks from Monday through Sunday (with date range).
 - This Month / This Year: open tasks in the current calendar month/year.
 - Last N Days: open tasks in the last N calendar days, inclusive of today. Change N on the dashboard (1–365).
-- Task overview: Active, Completed, Remaining and Total for All, Today, Week, Month and Year (follows the search filter).
+- Task overview: Active, Completed, Remaining, Total, and completion % for All, Today, Week, Month, Year, and Last N days (follows the search filter).
 - Inbox: tasks in `INBOX.md`.
 - Daily History: browse all dated notes (follows the search filter).
 

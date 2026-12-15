@@ -8,6 +8,8 @@
   const plusDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const inRange = (date, start, end) => date && date >= localISO(start) && date <= localISO(end);
+  const fmtShort = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const fmtRange = (start, end) => `${fmtShort(start)} – ${fmtShort(end)}${start.getFullYear() !== end.getFullYear() ? `, ${end.getFullYear()}` : `, ${end.getFullYear()}`}`;
   const matches = (t) => {
     if (!state.search) return true;
     const hay = `${t.text} ${t.category || ""} ${t.priority || ""} ${t.date || ""} ${t.source === "INBOX.md" ? "inbox" : ""}`.toLowerCase();
@@ -71,22 +73,28 @@
 
   function isOpen(t) { return t.status !== "done"; }
   function count(tasks, status) { return tasks.filter((t) => t.status === status).length; }
+  function pct(done, total) { return total ? Math.round((done / total) * 100) : 0; }
 
   function renderStats() {
     const all = state.tasks.filter(matches);
     const startW = weekStart(today), endW = plusDays(startW, 6);
     const startM = new Date(today.getFullYear(), today.getMonth(), 1), endM = new Date(today.getFullYear(), today.getMonth() + 1, 0);
     const startY = new Date(today.getFullYear(), 0, 1), endY = new Date(today.getFullYear(), 11, 31);
+    const recentStart = plusDays(today, -(state.days - 1));
     const periods = [
-      Object.assign([...all], { label: "All" }),
-      Object.assign(all.filter((t) => t.date === localISO(today)), { label: "Today" }),
-      Object.assign(all.filter((t) => inRange(t.date, startW, endW)), { label: "Week" }),
-      Object.assign(all.filter((t) => inRange(t.date, startM, endM)), { label: "Month" }),
-      Object.assign(all.filter((t) => inRange(t.date, startY, endY)), { label: "Year" }),
+      Object.assign([...all], { label: "All", key: "all" }),
+      Object.assign(all.filter((t) => t.date === localISO(today)), { label: "Today", key: "today" }),
+      Object.assign(all.filter((t) => inRange(t.date, startW, endW)), { label: "Week", key: "week" }),
+      Object.assign(all.filter((t) => inRange(t.date, startM, endM)), { label: "Month", key: "month" }),
+      Object.assign(all.filter((t) => inRange(t.date, startY, endY)), { label: "Year", key: "year" }),
+      Object.assign(all.filter((t) => inRange(t.date, recentStart, today)), { label: `Last ${state.days} days`, key: "recent" }),
     ];
-    $("stats-body").innerHTML = periods.map((tasks) =>
-      `<tr><td>${esc(tasks.label)}</td><td>${count(tasks, "active")}</td><td>${count(tasks, "done")}</td><td>${count(tasks, "remaining")}</td><td>${tasks.length}</td></tr>`
-    ).join("");
+    $("stats-body").innerHTML = periods.map((tasks) => {
+      const done = count(tasks, "done");
+      const total = tasks.length;
+      const percent = pct(done, total);
+      return `<tr class="${tasks.key === "today" ? "is-today" : ""}"><td>${esc(tasks.label)}</td><td>${count(tasks, "active")}</td><td>${done}</td><td>${count(tasks, "remaining")}</td><td>${total}</td><td class="done-cell"><div class="done-wrap"><div class="bar" aria-hidden="true"><span style="width:${percent}%"></span></div><span class="done-pct">${percent}%</span></div></td></tr>`;
+    }).join("");
     $("stats-hint").textContent = state.search
       ? "Filtered by search · Active = in progress · Remaining = not started"
       : "Active = in progress · Remaining = not started";
@@ -114,6 +122,12 @@
     );
   }
 
+  function summarize(tasks) {
+    const visible = tasks.filter(matches);
+    const open = visible.filter(isOpen).length;
+    return `${open} open / ${visible.length} total`;
+  }
+
   function render() {
     const all = state.tasks;
     const todayStr = localISO(today);
@@ -128,15 +142,23 @@
     const year = sortOpen(all.filter((t) => inRange(t.date, startY, endY)));
     const recent = sortOpen(all.filter((t) => inRange(t.date, recentStart, today)));
     const every = sortOpen([...all, ...state.inbox]);
+    const weekAll = all.filter((t) => inRange(t.date, startW, endW));
+    const monthAll = all.filter((t) => inRange(t.date, startM, endM));
+    const yearAll = all.filter((t) => inRange(t.date, startY, endY));
+    const recentAll = all.filter((t) => inRange(t.date, recentStart, today));
 
     $("today-label").textContent = today.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-    $("today-count").textContent = `${todayTasks.filter(matches).length} shown`;
+    $("today-count").textContent = summarize(todayTasks);
     $("all-open-count").textContent = `${every.filter(matches).length} open`;
-    $("week-count").textContent = `${week.filter(matches).length} open`;
-    $("month-count").textContent = `${month.filter(matches).length} open`;
-    $("year-count").textContent = `${year.filter(matches).length} open`;
-    $("recent-count").textContent = `${recent.filter(matches).length} open`;
+    $("week-count").textContent = summarize(weekAll);
+    $("month-count").textContent = summarize(monthAll);
+    $("year-count").textContent = summarize(yearAll);
+    $("recent-count").textContent = summarize(recentAll);
     $("days-title").textContent = String(state.days);
+    $("week-range").textContent = `Mon–Sun · ${fmtRange(startW, endW)}`;
+    $("month-range").textContent = today.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    $("year-range").textContent = String(today.getFullYear());
+    $("recent-range").textContent = `${fmtRange(recentStart, today)} · includes today`;
 
     renderList("today-list", todayTasks, "No tasks scheduled for today.");
     renderList("all-open", every, "No open tasks.");
@@ -157,11 +179,16 @@
       .filter((n) => !state.search || n.tasks.length || (n.date || "").toLowerCase().includes(state.search));
 
     $("history").innerHTML = notes.length
-      ? notes.map((n) => `<details><summary><span>${esc(n.date || "Unknown date")}</span><span class="pill">${n.tasks.length} task${n.tasks.length === 1 ? "" : "s"}</span></summary>${
-          n.tasks.length
-            ? `<ul class="task-list">${n.tasks.map((t) => taskHTML(t, false)).join("")}</ul>`
-            : `<div class="empty">${state.search ? "No matching tasks in this note." : "No tasks in this note."}</div>`
-        }</details>`).join("")
+      ? notes.map((n) => {
+          const total = n.tasks.length;
+          const open = n.tasks.filter(isOpen).length;
+          const label = `${open} open / ${total} total`;
+          return `<details><summary><span>${esc(n.date || "Unknown date")}</span><span class="pill">${label}</span></summary>${
+            n.tasks.length
+              ? `<ul class="task-list">${n.tasks.map((t) => taskHTML(t, false)).join("")}</ul>`
+              : `<div class="empty">${state.search ? "No matching tasks in this note." : "No tasks in this note."}</div>`
+          }</details>`;
+        }).join("")
       : `<div class="empty">${esc(state.search ? "No matching notes." : "No daily notes found.")}</div>`;
   }
 
@@ -204,12 +231,7 @@
       const msg = `<div class="empty">Could not load task data. ${esc(err.message)}<br>Make sure <code>daily/manifest.json</code> exists. On GitHub Pages it is generated during deploy; locally run <code>python3 scripts/build_manifest.py</code>.</div>`;
       ["today-list", "all-open", "week-open", "month-open", "year-open", "recent-open", "inbox-list", "history"].forEach((id) => { $(id).innerHTML = msg; });
       $("stats-body").innerHTML = "";
-      $("today-count").textContent = "";
-      $("all-open-count").textContent = "";
-      $("week-count").textContent = "";
-      $("month-count").textContent = "";
-      $("year-count").textContent = "";
-      $("recent-count").textContent = "";
+      ["today-count", "all-open-count", "week-count", "month-count", "year-count", "recent-count", "week-range", "month-range", "year-range", "recent-range"].forEach((id) => { $(id).textContent = ""; });
     } finally {
       refresh.disabled = false;
     }

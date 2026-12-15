@@ -37,6 +37,12 @@
     .stats-table th:first-child,.stats-table td:first-child{text-align:left}
     .stats-table th{font-size:11px;color:#89919d;font-weight:600;background:#fbfcfd}
     .stats-table tr:last-child td{border-bottom:0}
+    .stats-table tr.is-today td{background:#fcfcff}
+    .done-cell{min-width:118px}
+    .done-wrap{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+    .bar{width:58px;height:6px;background:#eef1f4;border-radius:999px;overflow:hidden;flex:none}
+    .bar > span{display:block;height:100%;background:#36a477;border-radius:999px}
+    .done-pct{font-size:12px;color:#6f7885;min-width:34px;text-align:right}
     details{border-top:1px solid #f0f2f5}details:first-child{border-top:0}
     summary{list-style:none;cursor:pointer;padding:13px 15px;display:flex;justify-content:space-between;font-size:13px;font-weight:600}
     summary::-webkit-details-marker{display:none}
@@ -69,7 +75,7 @@
     <div class="section-head"><h2>Task overview</h2><span class="hint" id="stats-hint">Active = in progress · Remaining = not started</span></div>
     <div class="panel table-wrap">
       <table class="stats-table">
-        <thead><tr><th>Period</th><th>Active</th><th>Completed</th><th>Remaining</th><th>Total</th></tr></thead>
+        <thead><tr><th>Period</th><th>Active</th><th>Completed</th><th>Remaining</th><th>Total</th><th>Done</th></tr></thead>
         <tbody id="stats-body"></tbody>
       </table>
     </div>
@@ -82,22 +88,26 @@
   </section>
 
   <section class="section">
-    <div class="section-head"><h2>This week · Monday–Sunday</h2><span class="hint" id="week-count"></span></div>
+    <div class="section-head"><h2>This week</h2><span class="hint" id="week-count"></span></div>
+    <div class="muted" id="week-range" style="margin:-4px 0 10px;font-size:12px"></div>
     <div class="panel" id="week-open"></div>
   </section>
 
   <section class="section">
     <div class="section-head"><h2>This month</h2><span class="hint" id="month-count"></span></div>
+    <div class="muted" id="month-range" style="margin:-4px 0 10px;font-size:12px"></div>
     <div class="panel" id="month-open"></div>
   </section>
 
   <section class="section">
     <div class="section-head"><h2>This year</h2><span class="hint" id="year-count"></span></div>
+    <div class="muted" id="year-range" style="margin:-4px 0 10px;font-size:12px"></div>
     <div class="panel" id="year-open"></div>
   </section>
 
   <section class="section">
     <div class="section-head"><h2>Last <span id="days-title">30</span> days</h2><span class="hint" id="recent-count"></span></div>
+    <div class="muted" id="recent-range" style="margin:-4px 0 10px;font-size:12px"></div>
     <div class="panel" id="recent-open"></div>
   </section>
 
