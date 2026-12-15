@@ -2,6 +2,8 @@
 
 A read-only GitHub Pages dashboard powered by daily Markdown files.
 
+For the full usage guide in Vietnamese (workflows, filters, edge cases, limitations and extension ideas), see [USER_GUIDE.md](USER_GUIDE.md).
+
 ## How it works
 
 - Each date has one Markdown file under `daily/YYYY/MM/YYYY-MM-DD.md`.
