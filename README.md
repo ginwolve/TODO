@@ -61,6 +61,7 @@ Use one task per Markdown checkbox line. Keep the date in the filename exactly a
 
 ## Dashboard sections
 
+- Filtered tasks: combined view driven by the filter bar (category, scope, and show/hide done).
 - Today: today's tasks, sorted by open status first, then P1 → P2 → P3.
 - All Not Done: all Remaining and Active tasks from daily notes and `INBOX.md`.
 - This Week: open tasks from Monday through Sunday (with date range).
@@ -69,6 +70,13 @@ Use one task per Markdown checkbox line. Keep the date in the filename exactly a
 - Task overview: Active, Completed, Remaining, Total, and completion % for All, Today, Week, Month, Year, and Last N days (follows the search filter).
 - Inbox: tasks in `INBOX.md`.
 - Daily History: browse all dated notes (follows the search filter).
+
+## Filter bar
+
+- **Category**: filter by `<!-- category: ... -->` value, including “No category”.
+- **Scope**: All, Today, This week, This month, This year.
+- **Show done**: Off hides completed tasks (default); On includes them.
+- The active filter combination is summarized inline above the task list.
 
 ## Notes
 
@@ -79,3 +87,4 @@ Use one task per Markdown checkbox line. Keep the date in the filename exactly a
 - For local preview, run `python3 scripts/build_manifest.py` after adding/removing daily files, then serve the folder with a static server (for example `python3 -m http.server`).
 - `scripts/build_manifest.py` warns and exits with an error if a daily note filename does not match `YYYY-MM-DD.md`.
 - Keyboard shortcuts: `/` focuses search, `Esc` clears it when the search box is focused.
+- Filter choices are session-only (not written back to Markdown or GitHub).

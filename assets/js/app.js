@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const state = { tasks: [], inbox: [], notes: [], search: "", days: 30 };
+  const ALL = "__all__";
+  const state = { tasks: [], inbox: [], notes: [], search: "", days: 30, category: ALL, scope: "all", showDone: false };
   const today = new Date();
   const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const dateFromPath = (path) => (path.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || null;
@@ -9,7 +10,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const inRange = (date, start, end) => date && date >= localISO(start) && date <= localISO(end);
   const fmtShort = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const fmtRange = (start, end) => `${fmtShort(start)} – ${fmtShort(end)}${start.getFullYear() !== end.getFullYear() ? `, ${end.getFullYear()}` : `, ${end.getFullYear()}`}`;
+  const fmtRange = (start, end) => `${fmtShort(start)} – ${fmtShort(end)}, ${end.getFullYear()}`;
   const matches = (t) => {
     if (!state.search) return true;
     const hay = `${t.text} ${t.category || ""} ${t.priority || ""} ${t.date || ""} ${t.source === "INBOX.md" ? "inbox" : ""}`.toLowerCase();
@@ -75,21 +76,37 @@
   function count(tasks, status) { return tasks.filter((t) => t.status === status).length; }
   function pct(done, total) { return total ? Math.round((done / total) * 100) : 0; }
 
-  function renderStats() {
-    const all = state.tasks.filter(matches);
+  function periods() {
     const startW = weekStart(today), endW = plusDays(startW, 6);
     const startM = new Date(today.getFullYear(), today.getMonth(), 1), endM = new Date(today.getFullYear(), today.getMonth() + 1, 0);
     const startY = new Date(today.getFullYear(), 0, 1), endY = new Date(today.getFullYear(), 11, 31);
     const recentStart = plusDays(today, -(state.days - 1));
-    const periods = [
+    return { startW, endW, startM, endM, startY, endY, recentStart };
+  }
+
+  function inScope(t, p) {
+    switch (state.scope) {
+      case "today": return t.date === localISO(today);
+      case "week": return inRange(t.date, p.startW, p.endW);
+      case "month": return inRange(t.date, p.startM, p.endM);
+      case "year": return inRange(t.date, p.startY, p.endY);
+      case "inbox": return t.source === "INBOX.md";
+      default: return true;
+    }
+  }
+
+  function renderStats() {
+    const all = state.tasks.filter(matches);
+    const p = periods();
+    const rows = [
       Object.assign([...all], { label: "All", key: "all" }),
       Object.assign(all.filter((t) => t.date === localISO(today)), { label: "Today", key: "today" }),
-      Object.assign(all.filter((t) => inRange(t.date, startW, endW)), { label: "Week", key: "week" }),
-      Object.assign(all.filter((t) => inRange(t.date, startM, endM)), { label: "Month", key: "month" }),
-      Object.assign(all.filter((t) => inRange(t.date, startY, endY)), { label: "Year", key: "year" }),
-      Object.assign(all.filter((t) => inRange(t.date, recentStart, today)), { label: `Last ${state.days} days`, key: "recent" }),
+      Object.assign(all.filter((t) => inRange(t.date, p.startW, p.endW)), { label: "Week", key: "week" }),
+      Object.assign(all.filter((t) => inRange(t.date, p.startM, p.endM)), { label: "Month", key: "month" }),
+      Object.assign(all.filter((t) => inRange(t.date, p.startY, p.endY)), { label: "Year", key: "year" }),
+      Object.assign(all.filter((t) => inRange(t.date, p.recentStart, today)), { label: `Last ${state.days} days`, key: "recent" }),
     ];
-    $("stats-body").innerHTML = periods.map((tasks) => {
+    $("stats-body").innerHTML = rows.map((tasks) => {
       const done = count(tasks, "done");
       const total = tasks.length;
       const percent = pct(done, total);
@@ -113,12 +130,14 @@
       );
   }
 
-  function sortToday(tasks) {
+  function sortTasks(tasks) {
     const rank = { active: 0, remaining: 1, done: 2 };
     return tasks.slice().sort((a, b) =>
       (rank[a.status] ?? 9) - (rank[b.status] ?? 9) ||
+      (a.date || "9999-99-99").localeCompare(b.date || "9999-99-99") ||
       a.priority.localeCompare(b.priority) ||
-      a.order - b.order
+      a.order - b.order ||
+      a.source.localeCompare(b.source)
     );
   }
 
@@ -128,26 +147,53 @@
     return `${open} open / ${visible.length} total`;
   }
 
-  function render() {
-    const all = state.tasks;
-    const todayStr = localISO(today);
-    const startW = weekStart(today), endW = plusDays(startW, 6);
-    const startM = new Date(today.getFullYear(), today.getMonth(), 1), endM = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    const startY = new Date(today.getFullYear(), 0, 1), endY = new Date(today.getFullYear(), 11, 31);
-    const recentStart = plusDays(today, -(state.days - 1));
+  function filteredTasks() {
+    const p = periods();
+    const all = [...state.tasks, ...state.inbox];
+    return all
+      .filter(matches)
+      .filter((t) => state.category === ALL || (state.category === "__none__" ? !t.category : t.category === state.category))
+      .filter((t) => inScope(t, p))
+      .filter((t) => state.showDone || isOpen(t));
+  }
 
-    const todayTasks = sortToday(all.filter((t) => t.date === todayStr));
-    const week = sortOpen(all.filter((t) => inRange(t.date, startW, endW)));
-    const month = sortOpen(all.filter((t) => inRange(t.date, startM, endM)));
-    const year = sortOpen(all.filter((t) => inRange(t.date, startY, endY)));
-    const recent = sortOpen(all.filter((t) => inRange(t.date, recentStart, today)));
+  function renderFilters() {
+    const select = $("category-filter");
+    if (select.dataset.signature !== JSON.stringify([state.tasks.length, state.inbox.length])) {
+      const cats = [...new Set([...state.tasks, ...state.inbox].map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      select.innerHTML = `<option value="${ALL}">All categories</option>${cats.length ? `<option value="__none__">No category</option>` : ""}${cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}`;
+      select.dataset.signature = JSON.stringify([state.tasks.length, state.inbox.length]);
+    }
+    if (![...select.options].some((o) => o.value === state.category)) state.category = ALL;
+    select.value = state.category;
+    $("scope-filter").value = state.scope;
+    const toggle = $("toggle-done");
+    toggle.textContent = state.showDone ? "On" : "Off";
+    toggle.setAttribute("aria-pressed", String(state.showDone));
+    const categoryLabel = state.category === ALL ? "All categories" : state.category === "__none__" ? "No category" : state.category;
+    const scopeLabel = { all: "All", today: "Today", week: "This week", month: "This month", year: "This year" }[state.scope];
+    $("filter-summary").textContent = `${categoryLabel} · ${scopeLabel} · ${state.showDone ? "Show done" : "Hide done"}`;
+  }
+
+  function render() {
+    const p = periods();
+    const todayStr = localISO(today);
+    const all = state.tasks;
+
+    const todayTasks = sortTasks(all.filter((t) => t.date === todayStr));
+    const week = sortOpen(all.filter((t) => inRange(t.date, p.startW, p.endW)));
+    const month = sortOpen(all.filter((t) => inRange(t.date, p.startM, p.endM)));
+    const year = sortOpen(all.filter((t) => inRange(t.date, p.startY, p.endY)));
+    const recent = sortOpen(all.filter((t) => inRange(t.date, p.recentStart, today)));
     const every = sortOpen([...all, ...state.inbox]);
-    const weekAll = all.filter((t) => inRange(t.date, startW, endW));
-    const monthAll = all.filter((t) => inRange(t.date, startM, endM));
-    const yearAll = all.filter((t) => inRange(t.date, startY, endY));
-    const recentAll = all.filter((t) => inRange(t.date, recentStart, today));
+    const weekAll = all.filter((t) => inRange(t.date, p.startW, p.endW));
+    const monthAll = all.filter((t) => inRange(t.date, p.startM, p.endM));
+    const yearAll = all.filter((t) => inRange(t.date, p.startY, p.endY));
+    const recentAll = all.filter((t) => inRange(t.date, p.recentStart, today));
+    const filtered = sortTasks(filteredTasks());
 
     $("today-label").textContent = today.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    $("filtered-count").textContent = `${filtered.filter(matches).length} shown`;
     $("today-count").textContent = summarize(todayTasks);
     $("all-open-count").textContent = `${every.filter(matches).length} open`;
     $("week-count").textContent = summarize(weekAll);
@@ -155,11 +201,13 @@
     $("year-count").textContent = summarize(yearAll);
     $("recent-count").textContent = summarize(recentAll);
     $("days-title").textContent = String(state.days);
-    $("week-range").textContent = `Mon–Sun · ${fmtRange(startW, endW)}`;
+    $("week-range").textContent = `Mon–Sun · ${fmtRange(p.startW, p.endW)}`;
     $("month-range").textContent = today.toLocaleDateString(undefined, { month: "long", year: "numeric" });
     $("year-range").textContent = String(today.getFullYear());
-    $("recent-range").textContent = `${fmtRange(recentStart, today)} · includes today`;
+    $("recent-range").textContent = `${fmtRange(p.recentStart, today)} · includes today`;
 
+    renderFilters();
+    renderList("filtered-list", filtered, "No tasks match these filters.");
     renderList("today-list", todayTasks, "No tasks scheduled for today.");
     renderList("all-open", every, "No open tasks.");
     renderList("week-open", week, "No open tasks this week.");
@@ -182,8 +230,7 @@
       ? notes.map((n) => {
           const total = n.tasks.length;
           const open = n.tasks.filter(isOpen).length;
-          const label = `${open} open / ${total} total`;
-          return `<details><summary><span>${esc(n.date || "Unknown date")}</span><span class="pill">${label}</span></summary>${
+          return `<details><summary><span>${esc(n.date || "Unknown date")}</span><span class="pill">${open} open / ${total} total</span></summary>${
             n.tasks.length
               ? `<ul class="task-list">${n.tasks.map((t) => taskHTML(t, false)).join("")}</ul>`
               : `<div class="empty">${state.search ? "No matching tasks in this note." : "No tasks in this note."}</div>`
@@ -229,9 +276,9 @@
       }
     } catch (err) {
       const msg = `<div class="empty">Could not load task data. ${esc(err.message)}<br>Make sure <code>daily/manifest.json</code> exists. On GitHub Pages it is generated during deploy; locally run <code>python3 scripts/build_manifest.py</code>.</div>`;
-      ["today-list", "all-open", "week-open", "month-open", "year-open", "recent-open", "inbox-list", "history"].forEach((id) => { $(id).innerHTML = msg; });
+      ["filtered-list", "today-list", "all-open", "week-open", "month-open", "year-open", "recent-open", "inbox-list", "history"].forEach((id) => { $(id).innerHTML = msg; });
       $("stats-body").innerHTML = "";
-      ["today-count", "all-open-count", "week-count", "month-count", "year-count", "recent-count", "week-range", "month-range", "year-range", "recent-range"].forEach((id) => { $(id).textContent = ""; });
+      ["filtered-count", "today-count", "all-open-count", "week-count", "month-count", "year-count", "recent-count", "week-range", "month-range", "year-range", "recent-range"].forEach((id) => { $(id).textContent = ""; });
     } finally {
       refresh.disabled = false;
     }
@@ -241,6 +288,9 @@
     state.search = e.target.value.toLowerCase().trim();
     render();
   });
+  $("category-filter").addEventListener("change", (e) => { state.category = e.target.value; render(); });
+  $("scope-filter").addEventListener("change", (e) => { state.scope = e.target.value; render(); });
+  $("toggle-done").addEventListener("click", () => { state.showDone = !state.showDone; render(); });
   $("days").addEventListener("change", (e) => {
     const v = Math.max(1, Math.min(365, Number(e.target.value) || 30));
     state.days = v;
@@ -251,7 +301,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const tag = (document.activeElement && document.activeElement.tagName) || "";
-      if (tag !== "INPUT" && tag !== "TEXTAREA" && !document.activeElement?.isContentEditable) {
+      if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !document.activeElement?.isContentEditable) {
         e.preventDefault();
         $("search").focus();
       }

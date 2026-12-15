@@ -18,6 +18,14 @@
     .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:20px 0}
     .search,.days-input{border:1px solid #e1e5eb;background:white;border-radius:9px;padding:9px 12px;color:#303744}
     .search{min-width:220px;flex:1}.days-input{width:74px}
+    .filters{padding:14px;margin-top:2px}
+    .filters-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+    .filter-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+    .filter-field > .muted{font-size:11px}
+    .select{width:100%;min-width:0;max-width:100%;cursor:pointer;appearance:auto}
+    .toggle{cursor:pointer;text-align:left;border-color:#d8dde4;font-weight:600}
+    .toggle[aria-pressed="true"]{background:#e9f7f0;border-color:#36a477;color:#237a58}
+    .filter-summary{font-size:12px;color:#687180;line-height:1.4;white-space:normal}
     .section{margin-top:28px}.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
     h2{font-size:16px;margin:0;font-weight:700;letter-spacing:-.2px}
     .hint{font-size:12px;color:#929aa6}
@@ -48,7 +56,7 @@
     summary::-webkit-details-marker{display:none}
     .pill{border-radius:20px;background:#f1f3f6;color:#737d8b;font-size:11px;padding:3px 8px}
     footer{margin-top:38px;color:#a0a7b1;font-size:11px;text-align:center}
-    @media(max-width:760px){.shell{padding:24px 15px 48px}header{display:block}.date{padding-top:10px}.task-date{display:none}}
+    @media(max-width:760px){.shell{padding:24px 15px 48px}header{display:block}.date{padding-top:10px}.task-date{display:none}.filters-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   </style>
 </head>
 <body>
@@ -65,6 +73,39 @@
     <span class="muted">days</span>
     <button id="refresh" class="search" type="button" style="flex:0 0 auto;min-width:0;cursor:pointer">Refresh</button>
   </div>
+
+  <div class="filters panel">
+    <div class="filters-grid">
+      <label class="filter-field"><span class="muted">Category</span>
+        <select id="category-filter" class="search select">
+          <option value="__all__">All categories</option>
+        </select>
+      </label>
+      <label class="filter-field"><span class="muted">Scope</span>
+        <select id="scope-filter" class="search select">
+          <option value="all">All</option>
+          <option value="today">Today</option>
+          <option value="week">This week</option>
+          <option value="month">This month</option>
+          <option value="year">This year</option>
+        </select>
+      </label>
+      <div class="filter-field">
+        <span class="muted">Show done</span>
+        <button id="toggle-done" class="search toggle" type="button" aria-pressed="false">Off</button>
+      </div>
+      <div class="filter-field filter-meta">
+        <span class="muted">Active filters</span>
+        <div id="filter-summary" class="filter-summary">All categories · All · Hide done</div>
+      </div>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="section-head"><h2>Filtered tasks</h2><span class="hint" id="filtered-count"></span></div>
+    <div class="muted" style="margin:-4px 0 10px;font-size:12px">Scope, category and done state follow the filters above.</div>
+    <div class="panel" id="filtered-list"></div>
+  </section>
 
   <section class="section">
     <div class="section-head"><h2>Today</h2><span class="hint" id="today-count"></span></div>
