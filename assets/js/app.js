@@ -159,17 +159,19 @@
 
   function renderFilters() {
     const select = $("category-filter");
-    if (select.dataset.signature !== JSON.stringify([state.tasks.length, state.inbox.length])) {
-      const cats = [...new Set([...state.tasks, ...state.inbox].map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-      select.innerHTML = `<option value="${ALL}">All categories</option>${cats.length ? `<option value="__none__">No category</option>` : ""}${cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}`;
-      select.dataset.signature = JSON.stringify([state.tasks.length, state.inbox.length]);
+    const allTasks = [...state.tasks, ...state.inbox];
+    const cats = [...new Set(allTasks.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const signature = JSON.stringify(cats);
+    if (select.dataset.signature !== signature) {
+      select.innerHTML = `<option value="${ALL}">All categories (${allTasks.length})</option><option value="__none__">No category</option>${cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}`;
+      select.dataset.signature = signature;
     }
     if (![...select.options].some((o) => o.value === state.category)) state.category = ALL;
     select.value = state.category;
     $("scope-filter").value = state.scope;
     const toggle = $("toggle-done");
-    toggle.textContent = state.showDone ? "On" : "Off";
     toggle.setAttribute("aria-pressed", String(state.showDone));
+    $("toggle-done-label").textContent = state.showDone ? "Show done" : "Hide done";
     const categoryLabel = state.category === ALL ? "All categories" : state.category === "__none__" ? "No category" : state.category;
     const scopeLabel = { all: "All", today: "Today", week: "This week", month: "This month", year: "This year" }[state.scope];
     $("filter-summary").textContent = `${categoryLabel} · ${scopeLabel} · ${state.showDone ? "Show done" : "Hide done"}`;
