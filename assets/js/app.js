@@ -1,8 +1,10 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const ALL = "__all__";
+  const NONE = "__none__";
   const state = { tasks: [], inbox: [], notes: [], search: "", days: 30, category: ALL, scope: "all", showDone: false };
-  const today = new Date();
+  let today = new Date();
+
   const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const dateFromPath = (path) => (path.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || null;
   const weekStart = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -10,12 +12,21 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const inRange = (date, start, end) => date && date >= localISO(start) && date <= localISO(end);
   const fmtShort = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const fmtRange = (start, end) => `${fmtShort(start)} – ${fmtShort(end)}, ${end.getFullYear()}`;
+  const fmtRange = (start, end) => {
+    const sy = start.getFullYear(), ey = end.getFullYear();
+    return sy === ey
+      ? `${fmtShort(start)} – ${fmtShort(end)}, ${ey}`
+      : `${fmtShort(start)}, ${sy} – ${fmtShort(end)}, ${ey}`;
+  };
+
   const matches = (t) => {
     if (!state.search) return true;
     const hay = `${t.text} ${t.category || ""} ${t.priority || ""} ${t.date || ""} ${t.source === "INBOX.md" ? "inbox" : ""}`.toLowerCase();
     return hay.includes(state.search);
   };
+  const matchesCategory = (t) => state.category === ALL || (state.category === NONE ? !t.category : t.category === state.category);
+  function isOpen(t) { return t.status !== "done"; }
+  const visibleList = (t) => matches(t) && (state.showDone || isOpen(t));
 
   async function getText(path) {
     const res = await fetch(`./${path}?v=${Date.now()}`, { cache: "no-store" });
@@ -66,13 +77,12 @@
 
   function renderList(id, tasks, empty = "No tasks here.", showDate = true) {
     const el = $(id);
-    const filtered = tasks.filter(matches);
+    const filtered = tasks.filter(visibleList);
     el.innerHTML = filtered.length
       ? `<ul class="task-list">${filtered.map((t) => taskHTML(t, showDate)).join("")}</ul>`
       : `<div class="empty">${esc(empty)}</div>`;
   }
 
-  function isOpen(t) { return t.status !== "done"; }
   function count(tasks, status) { return tasks.filter((t) => t.status === status).length; }
   function pct(done, total) { return total ? Math.round((done / total) * 100) : 0; }
 
@@ -96,7 +106,7 @@
   }
 
   function renderStats() {
-    const all = state.tasks.filter(matches);
+    const all = state.tasks.filter((t) => matches(t) && matchesCategory(t));
     const p = periods();
     const rows = [
       Object.assign([...all], { label: "All", key: "all" }),
@@ -112,8 +122,12 @@
       const percent = pct(done, total);
       return `<tr class="${tasks.key === "today" ? "is-today" : ""}"><td>${esc(tasks.label)}</td><td>${count(tasks, "active")}</td><td>${done}</td><td>${count(tasks, "remaining")}</td><td>${total}</td><td class="done-cell"><div class="done-wrap"><div class="bar" aria-hidden="true"><span style="width:${percent}%"></span></div><span class="done-pct">${percent}%</span></div></td></tr>`;
     }).join("");
-    $("stats-hint").textContent = state.search
-      ? "Filtered by search · Active = in progress · Remaining = not started"
+
+    const filters = [];
+    if (state.search) filters.push("search");
+    if (state.category !== ALL) filters.push("category");
+    $("stats-hint").textContent = filters.length
+      ? `Filtered by ${filters.join(" + ")} · Active = in progress · Remaining = not started`
       : "Active = in progress · Remaining = not started";
   }
 
@@ -142,7 +156,7 @@
   }
 
   function summarize(tasks) {
-    const visible = tasks.filter(matches);
+    const visible = tasks.filter(visibleList);
     const open = visible.filter(isOpen).length;
     return `${open} open / ${visible.length} total`;
   }
@@ -152,7 +166,7 @@
     const all = [...state.tasks, ...state.inbox];
     return all
       .filter(matches)
-      .filter((t) => state.category === ALL || (state.category === "__none__" ? !t.category : t.category === state.category))
+      .filter(matchesCategory)
       .filter((t) => inScope(t, p))
       .filter((t) => state.showDone || isOpen(t));
   }
@@ -161,9 +175,9 @@
     const select = $("category-filter");
     const allTasks = [...state.tasks, ...state.inbox];
     const cats = [...new Set(allTasks.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    const signature = JSON.stringify(cats);
+    const signature = JSON.stringify([cats, allTasks.length]);
     if (select.dataset.signature !== signature) {
-      select.innerHTML = `<option value="${ALL}">All categories (${allTasks.length})</option><option value="__none__">No category</option>${cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}`;
+      select.innerHTML = `<option value="${ALL}">All categories (${allTasks.length})</option><option value="${NONE}">No category</option>${cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}`;
       select.dataset.signature = signature;
     }
     if (![...select.options].some((o) => o.value === state.category)) state.category = ALL;
@@ -172,12 +186,15 @@
     const toggle = $("toggle-done");
     toggle.setAttribute("aria-pressed", String(state.showDone));
     $("toggle-done-label").textContent = state.showDone ? "Show done" : "Hide done";
-    const categoryLabel = state.category === ALL ? "All categories" : state.category === "__none__" ? "No category" : state.category;
-    const scopeLabel = { all: "All", today: "Today", week: "This week", month: "This month", year: "This year" }[state.scope];
-    $("filter-summary").textContent = `${categoryLabel} · ${scopeLabel} · ${state.showDone ? "Show done" : "Hide done"}`;
+
+    const categoryLabel = state.category === ALL ? "All categories" : state.category === NONE ? "No category" : state.category;
+    const scopeLabel = { all: "All", today: "Today", week: "This week", month: "This month", year: "This year", inbox: "Inbox" }[state.scope];
+    const searchLabel = state.search ? ` · Search: “${state.search}”` : "";
+    $("filter-summary").textContent = `${categoryLabel} · ${scopeLabel} · ${state.showDone ? "Show done" : "Hide done"}${searchLabel}`;
   }
 
   function render() {
+    today = new Date();
     const p = periods();
     const todayStr = localISO(today);
     const all = state.tasks;
@@ -195,9 +212,9 @@
     const filtered = sortTasks(filteredTasks());
 
     $("today-label").textContent = today.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-    $("filtered-count").textContent = `${filtered.filter(matches).length} shown`;
+    $("filtered-count").textContent = `${filtered.length} shown`;
     $("today-count").textContent = summarize(todayTasks);
-    $("all-open-count").textContent = `${every.filter(matches).length} open`;
+    $("all-open-count").textContent = `${every.filter(visibleList).length} open`;
     $("week-count").textContent = summarize(weekAll);
     $("month-count").textContent = summarize(monthAll);
     $("year-count").textContent = summarize(yearAll);
@@ -222,11 +239,12 @@
   }
 
   function renderHistory() {
+    const noteFiltered = Boolean(state.search) || state.category !== ALL;
     const notes = state.notes
       .slice()
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
-      .map((n) => ({ ...n, tasks: n.tasks.filter(matches) }))
-      .filter((n) => !state.search || n.tasks.length || (n.date || "").toLowerCase().includes(state.search));
+      .map((n) => ({ ...n, tasks: n.tasks.filter((t) => matches(t) && matchesCategory(t)) }))
+      .filter((n) => !noteFiltered || n.tasks.length || (state.search && (n.date || "").toLowerCase().includes(state.search)));
 
     $("history").innerHTML = notes.length
       ? notes.map((n) => {
@@ -235,15 +253,16 @@
           return `<details><summary><span>${esc(n.date || "Unknown date")}</span><span class="pill">${open} open / ${total} total</span></summary>${
             n.tasks.length
               ? `<ul class="task-list">${n.tasks.map((t) => taskHTML(t, false)).join("")}</ul>`
-              : `<div class="empty">${state.search ? "No matching tasks in this note." : "No tasks in this note."}</div>`
+              : `<div class="empty">${noteFiltered ? "No matching tasks in this note." : "No tasks in this note."}</div>`
           }</details>`;
         }).join("")
-      : `<div class="empty">${esc(state.search ? "No matching notes." : "No daily notes found.")}</div>`;
+      : `<div class="empty">${esc(noteFiltered ? "No matching notes." : "No daily notes found.")}</div>`;
   }
 
   async function load() {
     const refresh = $("refresh");
     refresh.disabled = true;
+    today = new Date();
     $("today-label").textContent = today.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
     try {
       const manifest = JSON.parse(await getText("daily/manifest.json"));
@@ -277,6 +296,11 @@
         $("history").appendChild(msg);
       }
     } catch (err) {
+      state.tasks = [];
+      state.inbox = [];
+      state.notes = [];
+      state.category = ALL;
+      renderFilters();
       const msg = `<div class="empty">Could not load task data. ${esc(err.message)}<br>Make sure <code>daily/manifest.json</code> exists. On GitHub Pages it is generated during deploy; locally run <code>python3 scripts/build_manifest.py</code>.</div>`;
       ["filtered-list", "today-list", "all-open", "week-open", "month-open", "year-open", "recent-open", "inbox-list", "history"].forEach((id) => { $(id).innerHTML = msg; });
       $("stats-body").innerHTML = "";
@@ -294,7 +318,8 @@
   $("scope-filter").addEventListener("change", (e) => { state.scope = e.target.value; render(); });
   $("toggle-done").addEventListener("click", () => { state.showDone = !state.showDone; render(); });
   $("days").addEventListener("change", (e) => {
-    const v = Math.max(1, Math.min(365, Number(e.target.value) || 30));
+    const parsed = Number(e.target.value);
+    const v = Math.max(1, Math.min(365, Math.round(parsed) || 30));
     state.days = v;
     e.target.value = String(v);
     render();

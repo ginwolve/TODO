@@ -20,6 +20,9 @@ for p in sorted((root / "daily").rglob("*.md")):
         continue
     try:
         datetime.strptime(m.group(1), "%Y-%m-%d")
+        year, month = m.group(1).split("-")[:2]
+        if p.parent.name != month or p.parent.parent.name != year:
+            warnings.append(f"Warning: {rel} is not under daily/{year}/{month}/.")
     except ValueError:
         warnings.append(f"Warning: {rel} has an invalid calendar date.")
 
