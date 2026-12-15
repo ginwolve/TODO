@@ -21,11 +21,8 @@
     .section{margin-top:28px}.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
     h2{font-size:16px;margin:0;font-weight:700;letter-spacing:-.2px}
     .hint{font-size:12px;color:#929aa6}
-    .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-    .stat,.panel{background:#fff;border:1px solid #e8ebef;border-radius:13px}
-    .stat{padding:15px}.stat .label{font-size:12px;color:#7b8492}.stat .value{font-size:25px;font-weight:700;margin-top:5px}
-    .stat .sub{font-size:11px;color:#9aa2ad;margin-top:2px}
-    .panel{overflow:hidden}.task-list{list-style:none;margin:0;padding:0}
+    .panel{background:#fff;border:1px solid #e8ebef;border-radius:13px;overflow:hidden}
+    .task-list{list-style:none;margin:0;padding:0}
     .task{display:flex;gap:11px;align-items:flex-start;padding:12px 15px;border-top:1px solid #f0f2f5}
     .task:first-child{border-top:0}.task-text{flex:1;min-width:0;font-size:13px;line-height:1.5}
     .task.done .task-text{text-decoration:line-through;color:#9aa2ad}
@@ -45,7 +42,7 @@
     summary::-webkit-details-marker{display:none}
     .pill{border-radius:20px;background:#f1f3f6;color:#737d8b;font-size:11px;padding:3px 8px}
     footer{margin-top:38px;color:#a0a7b1;font-size:11px;text-align:center}
-    @media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats .stat:last-child{grid-column:span 2}.shell{padding:24px 15px 48px}header{display:block}.date{padding-top:10px}.task-date{display:none}}
+    @media(max-width:760px){.shell{padding:24px 15px 48px}header{display:block}.date{padding-top:10px}.task-date{display:none}}
   </style>
 </head>
 <body>
@@ -60,7 +57,7 @@
     <label class="muted" for="days">Last</label>
     <input id="days" class="days-input" type="number" min="1" max="365" value="30">
     <span class="muted">days</span>
-    <button id="refresh" class="search" style="flex:0 0 auto;min-width:0;cursor:pointer">Refresh</button>
+    <button id="refresh" class="search" type="button" style="flex:0 0 auto;min-width:0;cursor:pointer">Refresh</button>
   </div>
 
   <section class="section">

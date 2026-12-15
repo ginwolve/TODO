@@ -76,3 +76,4 @@ Use one task per Markdown checkbox line. Keep the date in the filename exactly a
 - The dashboard never changes Markdown files and does not write back to GitHub.
 - GitHub Actions must be enabled for the repository.
 - If using a private repository, confirm that your GitHub plan and organization settings allow GitHub Pages.
+- For local preview, run `python3 scripts/build_manifest.py` after adding/removing daily files, then serve the folder with a static server (for example `python3 -m http.server`).
