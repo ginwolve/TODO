@@ -1,5 +1,5 @@
 # Inbox
 
-> Capture new tasks here without interrupting your current work. Review and move them into TODO.md when ready.
+Capture tasks here when you don't know which day to schedule them.
 
-- [ ] Example: Look into a useful tool or article <!-- category: Learning -->
+- [ ] [P2] Decide which tasks should be scheduled <!-- category: Personal -->

@@ -1,229 +1,129 @@
-/*
- * Daily Todo — read-only Markdown dashboard
- * Edit the CONFIG block to match your GitHub Pages repository.
- */
-const CONFIG = {
-  // Leave as "." when index.html and the Markdown files are in the same Pages site.
-  basePath: ".",
-  tasksFile: "TODO.md",
-  inboxFile: "INBOX.md",
-  historyIndexFile: "daily/INDEX.md",
-  // Optional label displayed in the footer.
-  repositoryLabel: "Markdown · GitHub Pages"
-};
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { tasks: [], inbox: [], notes: [], search: "", days: 30 };
+  const today = new Date();
+  const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const dateFromPath = (path) => (path.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || null;
+  const weekStart = (d) => { const x = new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x; };
+  const plusDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+  const esc = (s) => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const inRange = (date,start,end) => date && date >= localISO(start) && date <= localISO(end);
+  const matches = (t) => !state.search || `${t.text} ${t.category||""} ${t.priority||""}`.toLowerCase().includes(state.search);
 
-const $ = (id) => document.getElementById(id);
-const today = new Date();
-const localISODate = [
-  today.getFullYear(),
-  String(today.getMonth() + 1).padStart(2, "0"),
-  String(today.getDate()).padStart(2, "0")
-].join("-");
-
-function pathFor(path) {
-  return `${CONFIG.basePath.replace(/\/$/, "")}/${path}`.replace(/^\.\/\//, "./");
-}
-
-async function readText(path) {
-  const url = `${pathFor(path)}?v=${Date.now()}`;
-  const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error(`Could not load ${path} (${response.status})`);
-  return response.text();
-}
-
-function parseTaskLine(line, source) {
-  // Supported syntax:
-  // - [ ] [P1] Task title <!-- category: Work | due: 2026-12-15 | status: waiting -->
-  const match = line.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*)$/);
-  if (!match) return null;
-
-  const done = match[1].toLowerCase() === "x";
-  let content = match[2].trim();
-  const metaMatch = content.match(/\s*<!--\s*(.*?)\s*-->\s*$/);
-  const metadata = {};
-  if (metaMatch) {
-    metaMatch[1].split("|").forEach((part) => {
-      const pair = part.trim().match(/^([\w-]+)\s*:\s*(.+)$/);
-      if (pair) metadata[pair[1].toLowerCase()] = pair[2].trim();
+  async function getText(path) {
+    const res = await fetch(`./${path}?v=${Date.now()}`, {cache:"no-store"});
+    if (!res.ok) throw new Error(`Cannot load ${path} (${res.status})`);
+    return res.text();
+  }
+  function parseTasks(md, date, source) {
+    const out = [];
+    md.split(/\r?\n/).forEach((line,index) => {
+      const m = line.match(/^\s*[-*]\s+\[([ xX>])\]\s+(.*)$/);
+      if (!m) return;
+      const raw = m[2];
+      const meta = {};
+      raw.replace(/<!--([\s\S]*?)-->/g,(_,body) => {
+        body.split("|").forEach(part => { const p=part.match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/); if(p) meta[p[1].toLowerCase()]=p[2]; });
+        return "";
+      });
+      const clean = raw.replace(/<!--[\s\S]*?-->/g,"").trim();
+      const pm = clean.match(/^\[(P[1-3])\]\s*/i);
+      out.push({
+        id:`${source}:${index}`, text:clean.replace(/^\[(P[1-3])\]\s*/i,""),
+        status:m[1].toLowerCase()==="x"?"done":m[1]===">"?"active":"remaining",
+        priority:pm?pm[1].toUpperCase():"P3", category:meta.category||"",
+        date, source, order:index
+      });
     });
-    content = content.slice(0, metaMatch.index).trim();
+    return out;
   }
-
-  let priority = "P2";
-  const priorityMatch = content.match(/^\[(P[1-3])\]\s*/i);
-  if (priorityMatch) {
-    priority = priorityMatch[1].toUpperCase();
-    content = content.slice(priorityMatch[0].length);
+  function taskHTML(t, showDate=true) {
+    const p = `<span class="tag ${t.priority.toLowerCase()}">${t.priority}</span>`;
+    const c = t.category ? `<span class="tag category">${esc(t.category)}</span>` : "";
+    const check = t.status==="done" ? "✓" : t.status==="active" ? "›" : "";
+    return `<li class="task ${t.status==="done"?"done":""}"><span class="check ${t.status}">${check}</span><div class="task-text">${p}${c}${esc(t.text)}</div>${showDate&&t.date?`<span class="task-date">${t.date}</span>`:""}</li>`;
   }
-
-  // Remove simple Markdown emphasis and inline code for display.
-  const title = content.replace(/\*\*(.*?)\*\*/g, "$1")
-    .replace(/\*(.*?)\*/g, "$1")
-    .replace(/`(.*?)`/g, "$1")
-    .trim();
-
-  return {
-    title, done, priority, source,
-    category: metadata.category || "",
-    due: metadata.due || "",
-    status: metadata.status || (done ? "done" : "todo")
-  };
-}
-
-function parseTasks(markdown, source) {
-  return markdown.split(/\r?\n/).map(line => parseTaskLine(line, source)).filter(Boolean);
-}
-
-function makeTask(task) {
-  const row = document.createElement("div");
-  row.className = `task${task.done ? " done" : ""}`;
-
-  const check = document.createElement("input");
-  check.type = "checkbox";
-  check.className = "task-check";
-  check.checked = task.done;
-  check.disabled = true;
-  check.setAttribute("aria-label", task.done ? "Completed" : "Not completed");
-
-  const body = document.createElement("div");
-  body.className = "task-body";
-  const title = document.createElement("div");
-  title.className = "task-title";
-  title.textContent = task.title;
-  body.appendChild(title);
-
-  const meta = document.createElement("div");
-  meta.className = "task-meta";
-  const p = document.createElement("span");
-  p.className = `tag ${task.priority.toLowerCase()}`;
-  p.textContent = task.priority;
-  meta.appendChild(p);
-  if (task.category) {
-    const category = document.createElement("span");
-    category.className = "tag";
-    category.textContent = task.category;
-    meta.appendChild(category);
+  function renderList(id, tasks, empty="No tasks here.") {
+    const el=$(id), filtered=tasks.filter(matches);
+    el.innerHTML = filtered.length ? `<ul class="task-list">${filtered.map(t=>taskHTML(t)).join("")}</ul>` : `<div class="empty">${empty}</div>`;
   }
-  if (task.status === "waiting" || task.status === "blocked") {
-    const status = document.createElement("span");
-    status.className = "tag waiting";
-    status.textContent = task.status.toUpperCase();
-    meta.appendChild(status);
+  function openTasks(tasks) { return tasks.filter(t=>t.status!=="done"); }
+  function count(tasks,status) { return tasks.filter(t=>t.status===status).length; }
+  function periodStats(tasks) {
+    return `<tr><td>${tasks.label}</td><td>${count(tasks,"active")}</td><td>${count(tasks,"done")}</td><td>${count(tasks,"remaining")}</td><td>${tasks.length}</td></tr>`;
   }
-  if (task.due) {
-    const due = document.createElement("span");
-    due.className = "tag";
-    due.textContent = `Due ${task.due}`;
-    meta.appendChild(due);
+  function renderStats() {
+    const all=state.tasks;
+    const startW=weekStart(today), endW=plusDays(startW,6);
+    const startM=new Date(today.getFullYear(),today.getMonth(),1), endM=new Date(today.getFullYear(),today.getMonth()+1,0);
+    const startY=new Date(today.getFullYear(),0,1), endY=new Date(today.getFullYear(),11,31);
+    const periods=[
+      Object.assign([...all],{label:"All"}),
+      Object.assign(all.filter(t=>t.date===localISO(today)),{label:"Today"}),
+      Object.assign(all.filter(t=>inRange(t.date,startW,endW)),{label:"Week"}),
+      Object.assign(all.filter(t=>inRange(t.date,startM,endM)),{label:"Month"}),
+      Object.assign(all.filter(t=>inRange(t.date,startY,endY)),{label:"Year"})
+    ];
+    $("stats-body").innerHTML=periods.map(periodStats).join("");
   }
-  body.appendChild(meta);
-  row.append(check, body);
-  return row;
-}
-
-function renderList(target, tasks, emptyMessage) {
-  target.replaceChildren();
-  if (!tasks.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = emptyMessage;
-    target.appendChild(empty);
-    return;
+  function sortOpen(tasks) {
+    return openTasks(tasks).sort((a,b)=>(a.date||"").localeCompare(b.date||"") || a.order-b.order);
   }
-  tasks.forEach(task => target.appendChild(makeTask(task)));
-}
-
-function renderInbox(target, tasks) {
-  target.replaceChildren();
-  if (!tasks.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "Inbox is clear.";
-    target.appendChild(empty);
-    return;
+  function render() {
+    const all=state.tasks, todayStr=localISO(today);
+    const startW=weekStart(today), endW=plusDays(startW,6);
+    const startM=new Date(today.getFullYear(),today.getMonth(),1), endM=new Date(today.getFullYear(),today.getMonth()+1,0);
+    const startY=new Date(today.getFullYear(),0,1), endY=new Date(today.getFullYear(),11,31);
+    const recentStart=plusDays(today,-(state.days-1));
+    const todayTasks=all.filter(t=>t.date===todayStr).sort((a,b)=>a.priority.localeCompare(b.priority)||a.order-b.order);
+    const week=sortOpen(all.filter(t=>inRange(t.date,startW,endW)));
+    const month=sortOpen(all.filter(t=>inRange(t.date,startM,endM)));
+    const year=sortOpen(all.filter(t=>inRange(t.date,startY,endY)));
+    const recent=sortOpen(all.filter(t=>inRange(t.date,recentStart,today)));
+    const every=sortOpen(all);
+    $("today-label").textContent=today.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+    $("today-count").textContent=`${todayTasks.length} tasks`;
+    $("all-open-count").textContent=`${every.length} open`;
+    $("week-count").textContent=`${week.length} open`;
+    $("month-count").textContent=`${month.length} open`;
+    $("year-count").textContent=`${year.length} open`;
+    $("recent-count").textContent=`${recent.length} open`;
+    $("days-title").textContent=state.days;
+    renderList("today-list",todayTasks,"No priorities scheduled for today.");
+    renderList("all-open",every);
+    renderList("week-open",week);
+    renderList("month-open",month);
+    renderList("year-open",year);
+    renderList("recent-open",recent);
+    renderList("inbox-list",state.inbox,"Inbox is empty.",false);
+    renderStats();
+    $("history").innerHTML=state.notes.length ? state.notes.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(n=>
+      `<details><summary><span>${esc(n.date)}</span><span class="pill">${n.count} tasks</span></summary><div data-note="${esc(n.path)}" class="history-note empty">Loading…</div></details>`
+    ).join("") : `<div class="empty">No daily notes found.</div>`;
+    document.querySelectorAll("[data-note]").forEach(async el=>{
+      try { const md=await getText(el.dataset.note); const ts=parseTasks(md,dateFromPath(el.dataset.note),el.dataset.note); el.className=""; el.innerHTML=ts.length?`<ul class="task-list">${ts.map(t=>taskHTML(t,false)).join("")}</ul>`:`<div class="empty">No tasks in this note.</div>`; }
+      catch { el.textContent="Could not load this note."; }
+    });
   }
-  tasks.slice(0, 8).forEach(task => {
-    const item = document.createElement("div");
-    item.className = "inbox-item";
-    item.textContent = task.title;
-    target.appendChild(item);
-  });
-}
-
-function parseHistoryIndex(markdown) {
-  const items = [];
-  markdown.split(/\r?\n/).forEach(line => {
-    const match = line.match(/^\s*[-*]\s+\[([^\]]+)\]\(([^)]+)\)/);
-    if (match) items.push({ label: match[1].trim(), path: match[2].trim() });
-  });
-  return items;
-}
-
-function renderHistory(items) {
-  const target = $("historyList");
-  target.replaceChildren();
-  if (!items.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "No daily files listed yet.";
-    target.appendChild(empty);
-    return;
+  async function load() {
+    $("today-label").textContent=localISO(today);
+    try {
+      const manifest=JSON.parse(await getText("daily/manifest.json"));
+      const loaded=await Promise.all(manifest.files.map(async path=>{
+        const md=await getText(path); return parseTasks(md,dateFromPath(path),path);
+      }));
+      state.tasks=loaded.flat();
+      const inbox=await getText("INBOX.md").catch(()=> "");
+      state.inbox=parseTasks(inbox,null,"INBOX.md");
+      state.notes=manifest.files.map(path=>({path,date:dateFromPath(path),count:0}));
+      state.notes.forEach(n=>n.count=state.tasks.filter(t=>t.source===n.path).length);
+      render();
+    } catch(err) {
+      $("all-open").innerHTML=`<div class="empty">Could not load task data. ${esc(err.message)}<br>Make sure GitHub Pages has finished deploying.</div>`;
+    }
   }
-  items.slice(0, 10).forEach(item => {
-    const link = document.createElement("a");
-    link.className = "history-link";
-    link.href = pathFor(item.path);
-    link.target = "_blank";
-    link.rel = "noopener";
-    const name = document.createElement("span");
-    name.textContent = item.label;
-    const hint = document.createElement("small");
-    hint.textContent = "Open ↗";
-    link.append(name, hint);
-    target.appendChild(link);
-  });
-}
-
-async function loadDashboard() {
-  $("errorBox").style.display = "none";
-  $("syncStatus").innerHTML = '<span class="dot"></span> Loading repository…';
-  try {
-    const [todoMarkdown, inboxMarkdown, historyMarkdown] = await Promise.all([
-      readText(CONFIG.tasksFile),
-      readText(CONFIG.inboxFile),
-      readText(CONFIG.historyIndexFile)
-    ]);
-
-    const tasks = parseTasks(todoMarkdown, "TODO.md");
-    const inbox = parseTasks(inboxMarkdown, "INBOX.md");
-    const active = tasks.filter(t => !t.done);
-    const completed = tasks.filter(t => t.done);
-    const todayTasks = active.filter(t => t.due === localISODate || t.due === "");
-    todayTasks.sort((a, b) => a.priority.localeCompare(b.priority));
-
-    $("weekday").textContent = today.toLocaleDateString(undefined, { weekday: "long" }).toUpperCase();
-    $("todayDate").textContent = today.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
-    $("totalCount").textContent = tasks.length;
-    $("doneCount").textContent = completed.length;
-    $("remainingCount").textContent = active.length;
-    $("progressBar").style.width = `${tasks.length ? completed.length / tasks.length * 100 : 0}%`;
-    $("todayCount").textContent = `${todayTasks.length} shown`;
-    $("activeCount").textContent = `${active.length} open`;
-    $("inboxCount").textContent = `${inbox.filter(t => !t.done).length} items`;
-
-    renderList($("todayTasks"), todayTasks, "No tasks due today. Enjoy the breathing room.");
-    renderList($("activeTasks"), active, "All caught up. Nice work.");
-    renderInbox($("inboxTasks"), inbox.filter(t => !t.done));
-    renderHistory(parseHistoryIndex(historyMarkdown));
-
-    $("syncStatus").innerHTML = '<span class="dot"></span> Loaded from repository';
-    $("repoInfo").textContent = CONFIG.repositoryLabel;
-  } catch (error) {
-    $("syncStatus").textContent = "Unable to load";
-    $("errorBox").textContent = `${error.message}. Check the file paths and make sure GitHub Pages is enabled.`;
-    $("errorBox").style.display = "block";
-  }
-}
-
-$("refreshBtn").addEventListener("click", loadDashboard);
-loadDashboard();
+  $("search").addEventListener("input",e=>{state.search=e.target.value.toLowerCase();render();});
+  $("days").addEventListener("change",e=>{state.days=Math.max(1,Math.min(365,Number(e.target.value)||30));e.target.value=state.days;render();});
+  $("refresh").addEventListener("click",load);
+  load();
+})();

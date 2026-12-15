@@ -1,101 +1,78 @@
-# Daily Todo
+# Daily Tasks
 
-A minimal, read-only Todo dashboard for GitHub Pages. Markdown files are the source of truth; the dashboard fetches and displays them.
+A read-only GitHub Pages dashboard powered by daily Markdown files.
 
-## Features
+## How it works
 
-- Light, responsive dashboard.
-- Reads `TODO.md`, `INBOX.md`, and `daily/INDEX.md`.
-- Displays task completion, priority, category, due date, inbox items, and daily history.
-- No framework, build step, database, backend, or API token.
-- Read-only by design: edit Markdown locally, then commit and push.
+- Each date has one Markdown file under `daily/YYYY/MM/YYYY-MM-DD.md`.
+- The date is inferred from the filename.
+- On every push to `main`, GitHub Actions scans `daily/` and generates `daily/manifest.json` during deployment.
+- The dashboard reads the manifest and Markdown files. You do not need to maintain a task index manually.
+- `INBOX.md` is for unscheduled ideas.
+- The website is read-only. Edit Markdown locally, commit, and push.
 
-## Repository structure
+## Publish with GitHub Pages
 
-```text
-daily-todo/
-├── index.html
-├── README.md
-├── TODO.md
-├── INBOX.md
-├── daily/
-│   ├── INDEX.md
-│   └── YYYY/
-│       └── MM/
-│           └── YYYY-MM-DD.md
-└── assets/
-    └── js/
-        └── app.js
+1. Create a GitHub repository, e.g. `daily-todo`.
+2. Push this project to the `main` branch.
+3. Open **Settings → Pages**.
+4. Under **Build and deployment → Source**, choose **GitHub Actions**.
+5. Wait for the workflow in **Actions** to finish.
+6. Open `https://YOUR-USERNAME.github.io/REPOSITORY-NAME/`.
+
+## Daily workflow
+
+Create a file such as `daily/2026/12/2026-12-17.md`:
+
+```md
+# Thursday, 2026-12-17
+
+## Priorities
+
+- [ ] [P1] Most important task
+- [ ] [P2] Second priority
+
+## Other tasks
+
+- [ ] A normal task <!-- category: Work -->
+- [>] A task currently in progress <!-- category: Personal -->
+- [x] A completed task <!-- category: Learning -->
 ```
 
-## Quick start
+Then commit and push. GitHub Actions discovers the new file automatically.
 
-1. Create a **private** GitHub repository named `daily-todo`.
-2. Copy these files into the repository.
-3. Edit `TODO.md` and `INBOX.md` with your real tasks.
-4. In GitHub, open **Settings → Pages**.
-5. Under **Build and deployment**, select **Deploy from a branch**, choose `main` and `/ (root)`, then Save.
-6. Open the published Pages URL.
+## Task syntax
 
-For a private repository, confirm the GitHub Pages availability and visibility options for your GitHub plan and organization. If Pages cannot be published privately, use a public repository only with non-sensitive content, or keep the dashboard local.
+- `[ ]` Remaining — not started.
+- `[>]` Active — in progress.
+- `[x]` Completed.
+- `[P1]`, `[P2]`, `[P3]` — priority. If omitted, defaults to P3.
+- `<!-- category: Work -->` — optional category metadata.
 
-## Markdown task format
+Examples:
 
-The dashboard recognizes standard Markdown checkboxes and optional metadata comments:
-
-```markdown
-- [ ] [P1] Finish the project milestone <!-- category: Work | due: 2026-12-20 -->
-- [ ] [P2] Review notes <!-- category: Learning -->
-- [x] [P3] Completed task <!-- category: Personal -->
-- [ ] [P1] Follow up with reviewer <!-- category: Work | status: waiting -->
+```md
+- [ ] [P1] Finish the Math model <!-- category: Work -->
+- [>] [P2] Study Go <!-- category: Learning -->
+- [x] [P3] Clean up downloads <!-- category: Personal -->
 ```
 
-Supported fields:
+Use one task per Markdown checkbox line. Keep the date in the filename exactly as `YYYY-MM-DD`.
 
-- Checkbox: `[ ]` open, `[x]` completed.
-- Priority: `[P1]`, `[P2]`, `[P3]`.
-- `category`: displayed as a category label.
-- `due`: ISO date, `YYYY-MM-DD`.
-- `status`: use `waiting` or `blocked` to show a status label.
+## Dashboard sections
 
-Tasks without a due date are included in the dashboard's "Today's priorities" section as well as "All active tasks". Add a due date to control which date they are associated with.
+- Today Priorities: today's tasks sorted P1 → P2 → P3; ties preserve file order.
+- All Not Done: all Remaining and Active tasks, past through future.
+- This Week: open tasks from Monday through Sunday.
+- This Month / This Year: open tasks in the current calendar month/year.
+- Last N Days: open tasks in the last N calendar days, inclusive of today. Change N on the dashboard (1–365).
+- Task overview: Active, Completed, Remaining and Total for All, Today, Week, Month and Year.
+- Inbox: tasks in `INBOX.md`.
+- Daily History: browse all dated notes.
 
-## Daily history
+## Notes
 
-Create daily notes under `daily/YYYY/MM/YYYY-MM-DD.md`. Add a matching link to `daily/INDEX.md`:
-
-```markdown
-- [2026-12-16](2026/12/2026-12-16.md)
-```
-
-The dashboard reads this index to show the latest daily notes. Keep newest entries at the top.
-
-## Configure paths
-
-If the repository files are in the root and the site is published from the repository root, the default paths work.
-
-If you publish from a subdirectory or move files, edit the `CONFIG` object near the top of `assets/js/app.js`.
-
-## Daily Git workflow
-
-```bash
-git pull --rebase
-# Edit TODO.md, INBOX.md and daily notes
-git status
-git diff
-git add TODO.md INBOX.md daily/
-git diff --cached
-git commit -m "daily: YYYY-MM-DD"
-git push
-```
-
-## Important: read-only
-
-The website does not edit repository files and does not contain a GitHub token. This is intentional: a static GitHub Pages site cannot safely hold a write credential. Make changes in your local clone and push them with Git.
-
-## Limitations
-
-- GitHub Pages is static hosting; updates appear after GitHub Pages deploys the latest commit. Use Refresh if the page is already open.
-- Browser caching or deployment delay may briefly show older content.
-- The dashboard reads the daily history list from `daily/INDEX.md`; it does not scan folders automatically.
-- Do not put passwords, tokens, private keys, or sensitive company information in a public repository.
+- The date boundaries use the viewer's local timezone.
+- The dashboard never changes Markdown files and does not write back to GitHub.
+- GitHub Actions must be enabled for the repository.
+- If using a private repository, confirm that your GitHub plan and organization settings allow GitHub Pages.
